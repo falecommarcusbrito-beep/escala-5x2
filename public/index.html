@@ -278,6 +278,21 @@
     </div>
   </section>
 
+  <!-- PAINEL DO DONO -->
+  <section id="viewAdmin" class="hidden">
+    <div class="card">
+      <h3 class="sec">👑 Painel do dono</h3>
+      <p class="sub">Visão geral do seu negócio no Escala 5x2.</p>
+      <div class="stats" id="adminStats"></div>
+      <p class="sub" id="adminFlags" style="margin-top:14px"></p>
+    </div>
+    <div class="card">
+      <h3 class="sec">Empresas clientes</h3>
+      <p class="sub">Libere 30 dias, bloqueie ou desbloqueie qualquer empresa.</p>
+      <div id="adminCompanies"></div>
+    </div>
+  </section>
+
   <!-- FUNCIONÁRIO -->
   <section id="viewEmployee" class="hidden">
     <div class="card">
@@ -297,7 +312,7 @@ let authRole = 'company', authMode = 'login', period = 'semanal';
 let lastSchedule = null, lastEmployees = [];
 
 function show(id){
-  ['viewHome','viewAuth','viewCompany','viewEmployee'].forEach(v => $(v).classList.toggle('hidden', v !== id));
+  ['viewHome','viewAuth','viewCompany','viewEmployee','viewAdmin'].forEach(v => $(v).classList.toggle('hidden', v !== id));
   $('btnLogout').classList.toggle('hidden', !state);
   $('btnBell').classList.toggle('hidden', !state);
   window.scrollTo(0,0);
@@ -379,7 +394,12 @@ async function doAuth(){
 }
 function enterApp(){
   if (!state) return show('viewHome');
-  if (state.role === 'company'){
+  if (state.role === 'admin'){
+    $('topTitle').textContent = 'Escala 5x2';
+    $('topSub').textContent = 'Painel do dono';
+    show('viewAdmin');
+    loadAdmin();
+  } else if (state.role === 'company'){
     $('companyCode').textContent = state.profile.code;
     const link = location.origin + '/?convite=' + state.profile.code;
     $('inviteLink').value = link;
@@ -404,6 +424,45 @@ function nextMonday(){
   const d = new Date(); const add = (8 - d.getDay()) % 7 || 7;
   d.setDate(d.getDate() + add);
   return d.toISOString().slice(0,10);
+}
+
+/* ---------- painel do dono ---------- */
+async function loadAdmin(){
+  try {
+    const j = await api('/api/admin/overview');
+    const t = j.totals;
+    $('adminStats').innerHTML = `
+      <div class="stat"><b>${t.companies}</b><span>Empresas</span></div>
+      <div class="stat"><b>${t.employees}</b><span>Funcionários</span></div>
+      <div class="stat"><b>${t.trial}</b><span>Em teste grátis</span></div>
+      <div class="stat"><b>${t.active}</b><span>Pagando</span></div>
+      <div class="stat"><b>${money(t.monthlyRevenue)}</b><span>Receita / mês</span></div>
+      <div class="stat"><b>${t.schedules}</b><span>Escalas geradas</span></div>`;
+    $('adminFlags').innerHTML =
+      (j.ai ? '🤖 IA ligada' : '🤖 IA desligada (motor interno)') + ' · ' +
+      (j.paymentsReady ? '💳 Pagamento ligado' : '💳 Pagamento ainda não ligado');
+    $('adminCompanies').innerHTML = j.companies.length ? j.companies.map(c => `
+      <div class="emp-row" style="align-items:flex-start">
+        <div class="avatar">${initials(c.name)}</div>
+        <div style="flex:1">
+          <b>${c.name} ${c.blocked ? '🚫' : ''}</b>
+          <span>${c.email} · ${c.teamSize} funcionário(s) · ${c.schedules} escala(s)<br>
+          ${c.status === 'active' ? 'Pagando até ' + new Date(c.paidUntil).toLocaleDateString('pt-BR') + ' · ' + money(c.monthlyTotal) + '/mês'
+            : c.status === 'trial' ? 'Teste grátis até ' + new Date(c.trialEndsAt).toLocaleDateString('pt-BR')
+            : 'Teste encerrado, sem assinatura'}</span>
+          <div style="display:flex;gap:8px;margin-top:9px;flex-wrap:wrap">
+            <button class="btn btn-outline" style="width:auto;padding:8px 13px;font-size:13px" onclick="adminAction('${c.id}','grant30')">Liberar 30 dias</button>
+            <button class="btn btn-outline" style="width:auto;padding:8px 13px;font-size:13px" onclick="adminAction('${c.id}','${c.blocked ? 'unblock' : 'block'}')">${c.blocked ? 'Desbloquear' : 'Bloquear'}</button>
+          </div>
+        </div>
+        <span class="pill ${c.status === 'active' ? 'done' : 'wait'}">${c.status === 'active' ? 'Pagando' : c.status === 'trial' ? 'Teste' : 'Vencido'}</span>
+      </div>`).join('')
+      : '<p class="sub" style="margin:0">Nenhuma empresa cadastrada ainda. Quando a primeira entrar, ela aparece aqui.</p>';
+  } catch(e){ if (String(e.message).includes('dono')) logout(); }
+}
+async function adminAction(companyId, action){
+  try { await api('/api/admin/company', 'POST', { companyId, action }); toast('Feito ✅'); loadAdmin(); }
+  catch(e){ alert(e.message); }
 }
 
 /* ---------- plano e pagamento ---------- */
@@ -646,6 +705,18 @@ async function confirmSchedule(id){
 }
 
 enterApp();
+// painel do dono: acesso por /?dono=1
+(function adminFlow(){
+  if (!new URLSearchParams(location.search).get('dono') || state) return;
+  authRole = 'admin';
+  $('authTitle').textContent = '👑 Painel do dono';
+  $('authSub').textContent = 'Acesso exclusivo do administrador do Escala 5x2.';
+  document.querySelector('.tabs').style.display = 'none';
+  $('fieldName').classList.add('hidden');
+  $('fieldCode').classList.add('hidden');
+  $('btnAuth').textContent = 'Entrar no painel';
+  show('viewAuth');
+})();
 // retorno do pagamento
 (function paymentReturn(){
   const s = new URLSearchParams(location.search).get('pagamento');
