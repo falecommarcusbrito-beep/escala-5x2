@@ -217,6 +217,7 @@
 
   <!-- EMPRESA -->
   <section id="viewCompany" class="hidden">
+    <div class="card" id="planCard"></div>
     <div class="card">
       <div class="code-box">
         <small>Convide sua equipe</small>
@@ -387,7 +388,7 @@ function enterApp(){
     $('brandPreviewName').textContent = state.profile.name;
     renderBrandPreview(state.profile.logo, state.profile.color, state.profile.name);
     show('viewCompany');
-    loadTeam(); loadSent();
+    loadTeam(); loadSent(); loadPlan();
     $('inStart').value = nextMonday();
   } else {
     applyBrand(state.profile.brand);
@@ -403,6 +404,41 @@ function nextMonday(){
   const d = new Date(); const add = (8 - d.getDay()) % 7 || 7;
   d.setDate(d.getDate() + add);
   return d.toISOString().slice(0,10);
+}
+
+/* ---------- plano e pagamento ---------- */
+function money(v){ return v.toLocaleString('pt-BR', { style:'currency', currency:'BRL' }); }
+async function loadPlan(){
+  try {
+    const j = await api('/api/company/plan');
+    const p = j.plan;
+    const daysLeft = Math.max(0, Math.ceil((new Date(p.trialEndsAt) - Date.now()) / 864e5));
+    let title, desc, btn = '';
+    if (p.status === 'trial'){
+      title = '🎁 Teste grátis · ' + daysLeft + (daysLeft === 1 ? ' dia restante' : ' dias restantes');
+      desc = 'Depois, ' + money(p.pricePerEmployee) + ' por funcionário/mês. Com sua equipe de ' + p.teamSize + ', fica ' + money(p.monthlyTotal) + '/mês no Pix ou cartão.';
+      btn = 'Assinar agora';
+    } else if (p.status === 'active'){
+      title = '✅ Assinatura ativa';
+      desc = 'Válida até ' + new Date(p.paidUntil).toLocaleDateString('pt-BR') + '. Equipe de ' + p.teamSize + ' · ' + money(p.monthlyTotal) + '/mês.';
+      btn = 'Renovar por mais 30 dias';
+    } else {
+      title = '⏰ Teste grátis encerrado';
+      desc = 'Assine para voltar a gerar escalas com a IA: ' + money(p.pricePerEmployee) + ' por funcionário/mês, total de ' + money(p.monthlyTotal) + '/mês para sua equipe de ' + p.teamSize + '.';
+      btn = 'Assinar e liberar a IA';
+    }
+    $('planCard').innerHTML = `<h3 class="sec">${title}</h3><p class="sub">${desc}</p>
+      <button class="btn btn-green" onclick="checkout()">${btn} · ${money(p.monthlyTotal)}</button>
+      <div class="err" id="payErr"></div>`;
+  } catch(e){}
+}
+async function checkout(){
+  try {
+    const j = await api('/api/company/checkout', 'POST', {});
+    location.href = j.url;
+  } catch(e){
+    const el = $('payErr'); el.textContent = e.message; el.style.display = 'block';
+  }
 }
 
 /* ---------- marca, convite e notificações ---------- */
@@ -610,6 +646,15 @@ async function confirmSchedule(id){
 }
 
 enterApp();
+// retorno do pagamento
+(function paymentReturn(){
+  const s = new URLSearchParams(location.search).get('pagamento');
+  if (!s) return;
+  history.replaceState({}, '', location.pathname);
+  if (s === 'ok'){ toast('Pagamento aprovado ✅ Assinatura ativando…'); setTimeout(loadPlan, 2500); }
+  else if (s === 'pendente') toast('Pagamento pendente. Assim que confirmar, sua assinatura ativa sozinha.');
+  else toast('Pagamento não concluído. Você pode tentar de novo quando quiser.');
+})();
 // convite: funcionário chega pelo link/QR da empresa
 (async function inviteFlow(){
   const code = new URLSearchParams(location.search).get('convite');
