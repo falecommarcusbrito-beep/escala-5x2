@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Escala 5x2 — Escalas inteligentes</title>
+<style>
+  :root{
+    --navy:#0b2545; --navy2:#13315c; --blue:#1d6fd1; --blue2:#2f8ff0;
+    --bg:#f2f5f9; --card:#ffffff; --text:#14212f; --muted:#5c6b7a;
+    --green:#12805c; --green-bg:#e2f4ec; --amber:#9a6a00; --amber-bg:#fdf0d5;
+    --red:#b3261e; --border:#dde4ec; --radius:16px;
+    --shadow:0 6px 24px rgba(11,37,69,.10);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,Arial,sans-serif;background:var(--bg);color:var(--text);min-height:100dvh}
+  .topbar{background:linear-gradient(135deg,var(--navy),var(--navy2));color:#fff;padding:14px 20px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:10}
+  .logo{width:40px;height:40px;border-radius:11px;background:linear-gradient(135deg,var(--blue),var(--blue2));display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;letter-spacing:.5px;box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
+  .topbar h1{font-size:19px;font-weight:700;line-height:1.1}
+  .topbar small{opacity:.75;font-size:12px}
+  .topbar .spacer{flex:1}
+  .btn{border:0;border-radius:12px;padding:13px 18px;font-size:15px;font-weight:600;cursor:pointer;transition:.15s}
+  .btn:active{transform:scale(.98)}
+  .btn-primary{background:var(--blue);color:#fff;width:100%}
+  .btn-primary:hover{background:var(--blue2)}
+  .btn-ghost{background:rgba(255,255,255,.14);color:#fff;padding:9px 14px;font-size:13px}
+  .btn-green{background:var(--green);color:#fff;width:100%}
+  .btn-outline{background:#fff;border:1.5px solid var(--border);color:var(--text);width:100%}
+  .wrap{max-width:880px;margin:0 auto;padding:20px 16px 60px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:22px;margin-bottom:16px}
+  .hero{text-align:center;padding:34px 22px}
+  .hero h2{font-size:26px;line-height:1.25;margin-bottom:10px}
+  .hero p{color:var(--muted);font-size:15px;line-height:1.55;max-width:520px;margin:0 auto 22px}
+  .hero .cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:520px;margin:0 auto}
+  @media(max-width:560px){.hero .cols{grid-template-columns:1fr}}
+  .role-card{border:1.5px solid var(--border);border-radius:14px;padding:18px;text-align:left;cursor:pointer;background:#fff;transition:.15s}
+  .role-card:hover{border-color:var(--blue);box-shadow:var(--shadow)}
+  .role-card .ic{font-size:26px;margin-bottom:8px}
+  .role-card b{display:block;font-size:16px;margin-bottom:4px}
+  .role-card span{color:var(--muted);font-size:13px;line-height:1.45;display:block}
+  .badge{display:inline-block;background:var(--green-bg);color:var(--green);font-size:12px;font-weight:700;padding:4px 10px;border-radius:99px;margin-bottom:14px}
+  label{display:block;font-size:13px;font-weight:600;margin:14px 0 6px;color:var(--text)}
+  input,select,textarea{width:100%;border:1.5px solid var(--border);border-radius:12px;padding:13px 14px;font-size:15px;font-family:inherit;background:#fff;color:var(--text)}
+  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--blue)}
+  textarea{resize:vertical;min-height:76px}
+  .tabs{display:flex;background:#e8edf3;border-radius:12px;padding:4px;margin-bottom:6px}
+  .tabs button{flex:1;border:0;background:transparent;padding:10px;border-radius:9px;font-size:14px;font-weight:600;color:var(--muted);cursor:pointer}
+  .tabs button.on{background:#fff;color:var(--text);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+  .seg{display:flex;gap:8px;margin-top:6px}
+  .seg button{flex:1;border:1.5px solid var(--border);background:#fff;border-radius:12px;padding:12px 6px;font-size:14px;font-weight:600;cursor:pointer;color:var(--muted)}
+  .seg button.on{border-color:var(--blue);color:var(--blue);background:#eaf3fd}
+  .err{background:#fdecea;color:var(--red);border-radius:12px;padding:12px 14px;font-size:14px;margin-top:14px;display:none}
+  .ok{background:var(--green-bg);color:var(--green);border-radius:12px;padding:12px 14px;font-size:14px;margin-top:14px;display:none}
+  .code-box{background:var(--navy);color:#fff;border-radius:14px;padding:18px;text-align:center}
+  .code-box small{opacity:.75;font-size:12px;text-transform:uppercase;letter-spacing:1px}
+  .code-box .code{font-size:32px;font-weight:800;letter-spacing:4px;margin:6px 0 4px}
+  .code-box p{opacity:.8;font-size:13px;line-height:1.5}
+  h3.sec{font-size:17px;margin-bottom:4px}
+  .sub{color:var(--muted);font-size:13.5px;line-height:1.5;margin-bottom:14px}
+  .emp-row{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--border)}
+  .emp-row:last-child{border-bottom:0}
+  .avatar{width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,var(--blue),var(--navy2));color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex:none}
+  .emp-row b{font-size:14.5px;display:block}
+  .emp-row span{color:var(--muted);font-size:12.5px}
+  .pill{margin-left:auto;font-size:12px;font-weight:700;padding:5px 11px;border-radius:99px;white-space:nowrap}
+  .pill.done{background:var(--green-bg);color:var(--green)}
+  .pill.wait{background:var(--amber-bg);color:var(--amber)}
+  .grid-scroll{overflow-x:auto;margin:0 -22px;padding:0 22px}
+  table.grid{border-collapse:separate;border-spacing:4px;min-width:640px;width:100%}
+  table.grid th{font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.4px;padding:4px 2px;text-align:center}
+  table.grid th.name{text-align:left;min-width:110px}
+  table.grid td{text-align:center;border-radius:9px;padding:8px 4px;font-size:12px;font-weight:600;line-height:1.25}
+  td.work{background:#eaf3fd;color:var(--navy2)}
+  td.off{background:var(--green-bg);color:var(--green)}
+  td.sun{outline:2px solid #f3c969;outline-offset:-2px}
+  td.empname{text-align:left;font-weight:700;font-size:13px;background:transparent;padding-left:0}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:16px}
+  .stat{background:var(--bg);border-radius:12px;padding:13px;text-align:center}
+  .stat b{font-size:20px;display:block}
+  .stat span{font-size:11.5px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.4px}
+  .ai-note{background:#eef4ff;border:1px solid #cfdef7;border-radius:12px;padding:13px 15px;font-size:14px;line-height:1.55;margin-bottom:14px}
+  .ai-note b{color:var(--blue)}
+  .day-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:9px}
+  .day{border-radius:12px;padding:12px;text-align:center}
+  .day.work{background:#eaf3fd}
+  .day.off{background:var(--green-bg)}
+  .day .dow{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
+  .day .num{font-size:21px;font-weight:800;line-height:1.15}
+  .day .what{font-size:12.5px;font-weight:600;margin-top:2px}
+  .day .hrs{font-size:11.5px;color:var(--muted)}
+  .hidden{display:none!important}
+  .foot{text-align:center;color:var(--muted);font-size:12.5px;padding:8px 16px 30px;line-height:1.6}
+  .mt{margin-top:16px}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="logo">5x2</div>
+  <div><h1>Escala 5x2</h1><small>Escalas inteligentes, dentro da lei</small></div>
+  <div class="spacer"></div>
+  <button class="btn btn-ghost hidden" id="btnLogout" onclick="logout()">Sair</button>
+</header>
+
+<main class="wrap">
+  <!-- INÍCIO -->
+  <section id="viewHome">
+    <div class="card hero">
+      <span class="badge">Nova lei em vigor · EC 141/2026</span>
+      <h2>A escala da sua equipe,<br>montada pela IA em segundos</h2>
+      <p>Dois dias de folga por semana, máximo de 42 horas, rodízio justo de domingos e confirmação de cada funcionário registrada no app. Sem papel, sem planilha, sem multa.</p>
+      <div class="cols">
+        <div class="role-card" onclick="showAuth('company')">
+          <div class="ic">🏢</div><b>Sou empresa</b>
+          <span>Cadastro a equipe, dou a ordem e a IA monta a escala semanal, quinzenal ou mensal.</span>
+        </div>
+        <div class="role-card" onclick="showAuth('employee')">
+          <div class="ic">👷</div><b>Sou funcionário</b>
+          <span>Recebo minha escala no celular, vejo minhas folgas e confirmo com um toque.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LOGIN / CADASTRO -->
+  <section id="viewAuth" class="hidden">
+    <div class="card">
+      <h3 class="sec" id="authTitle">Área da empresa</h3>
+      <p class="sub" id="authSub">Entre com seu login ou crie sua conta.</p>
+      <div class="tabs">
+        <button id="tabLogin" class="on" onclick="authTab('login')">Entrar</button>
+        <button id="tabRegister" onclick="authTab('register')">Criar conta</button>
+      </div>
+      <div id="fieldName" class="hidden">
+        <label id="labelName">Nome da empresa</label>
+        <input id="inName" autocomplete="name" placeholder="Ex.: Mercado Bom Preço">
+      </div>
+      <div id="fieldCode" class="hidden">
+        <label>Código da empresa</label>
+        <input id="inCode" placeholder="Ex.: A1B2C3" style="text-transform:uppercase">
+      </div>
+      <label>E-mail</label>
+      <input id="inEmail" type="email" autocomplete="email" placeholder="voce@empresa.com.br">
+      <label>Senha</label>
+      <input id="inPass" type="password" autocomplete="current-password" placeholder="Sua senha">
+      <div class="err" id="authErr"></div>
+      <button class="btn btn-primary mt" id="btnAuth" onclick="doAuth()">Entrar</button>
+      <button class="btn btn-outline mt" onclick="show('viewHome')">Voltar</button>
+    </div>
+  </section>
+
+  <!-- EMPRESA -->
+  <section id="viewCompany" class="hidden">
+    <div class="card">
+      <div class="code-box">
+        <small>Código da sua empresa</small>
+        <div class="code" id="companyCode">------</div>
+        <p>Passe este código para sua equipe. Cada funcionário cria a conta dele com esse código e entra automaticamente na sua empresa.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 class="sec">Equipe</h3>
+      <p class="sub" id="teamSub">Funcionários cadastrados na sua empresa.</p>
+      <div id="teamList"></div>
+    </div>
+
+    <div class="card">
+      <h3 class="sec">Nova escala com IA</h3>
+      <p class="sub">Dê a ordem em português normal. A IA monta respeitando 2 folgas por semana, máximo de 42 horas, rodízio de domingos e quem folgou no período passado.</p>
+      <label>Período</label>
+      <div class="seg" id="segPeriod">
+        <button data-p="semanal" class="on" onclick="setPeriod('semanal')">Semanal</button>
+        <button data-p="quinzenal" onclick="setPeriod('quinzenal')">Quinzenal</button>
+        <button data-p="mensal" onclick="setPeriod('mensal')">Mensal</button>
+      </div>
+      <label>Data de início</label>
+      <input id="inStart" type="date">
+      <label>Sua ordem para a IA</label>
+      <textarea id="inOrder" placeholder="Ex.: Preciso de 3 pessoas de manhã e 2 à tarde. Domingo revezando, ninguém trabalha mais de 5 dias seguidos."></textarea>
+      <div class="err" id="genErr"></div>
+      <button class="btn btn-primary mt" id="btnGen" onclick="generate()">✨ Gerar escala com IA</button>
+    </div>
+
+    <div id="scheduleResult"></div>
+
+    <div class="card">
+      <h3 class="sec">Escalas enviadas</h3>
+      <p class="sub">Acompanhe quem já confirmou o recebimento.</p>
+      <div id="sentList"></div>
+    </div>
+  </section>
+
+  <!-- FUNCIONÁRIO -->
+  <section id="viewEmployee" class="hidden">
+    <div class="card">
+      <h3 class="sec" id="empHello">Olá!</h3>
+      <p class="sub" id="empCompany"></p>
+    </div>
+    <div id="empSchedules"></div>
+  </section>
+</main>
+
+<footer class="foot">Escala 5x2 · Conforme a Emenda Constitucional 141/2026<br>2 dias de repouso semanal · máximo de 42h/semana na transição</footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let state = JSON.parse(localStorage.getItem('escala5x2') || 'null');
+let authRole = 'company', authMode = 'login', period = 'semanal';
+let lastSchedule = null, lastEmployees = [];
+
+function show(id){
+  ['viewHome','viewAuth','viewCompany','viewEmployee'].forEach(v => $(v).classList.toggle('hidden', v !== id));
+  $('btnLogout').classList.toggle('hidden', !state);
+  window.scrollTo(0,0);
+}
+function logout(){ state = null; localStorage.removeItem('escala5x2'); show('viewHome'); }
+async function api(path, method, body){
+  const r = await fetch(path, {
+    method: method || 'GET',
+    headers: { 'Content-Type':'application/json', ...(state ? { Authorization:'Bearer ' + state.token } : {}) },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Algo deu errado. Tente de novo.');
+  return j;
+}
+function initials(name){ return name.split(' ').filter(Boolean).slice(0,2).map(w => w[0].toUpperCase()).join(''); }
+const DOW = ['dom','seg','ter','qua','qui','sex','sáb'];
+function fmtDate(iso){ const [y,m,d] = iso.split('-'); return d + '/' + m; }
+function dowOf(iso){ return new Date(iso + 'T12:00:00').getDay(); }
+
+/* ---------- autenticação ---------- */
+function showAuth(role){
+  authRole = role;
+  $('authTitle').textContent = role === 'company' ? 'Área da empresa' : 'Área do funcionário';
+  $('labelName').textContent = role === 'company' ? 'Nome da empresa' : 'Seu nome completo';
+  $('inName').placeholder = role === 'company' ? 'Ex.: Mercado Bom Preço' : 'Ex.: Maria Silva';
+  authTab('login');
+  show('viewAuth');
+}
+function authTab(mode){
+  authMode = mode;
+  $('tabLogin').classList.toggle('on', mode === 'login');
+  $('tabRegister').classList.toggle('on', mode === 'register');
+  $('fieldName').classList.toggle('hidden', mode === 'login');
+  $('fieldCode').classList.toggle('hidden', !(mode === 'register' && authRole === 'employee'));
+  $('btnAuth').textContent = mode === 'login' ? 'Entrar' : 'Criar minha conta';
+  $('authErr').style.display = 'none';
+}
+async function doAuth(){
+  const email = $('inEmail').value.trim(), password = $('inPass').value;
+  const name = $('inName').value.trim(), code = $('inCode').value.trim();
+  $('authErr').style.display = 'none';
+  $('btnAuth').disabled = true; $('btnAuth').textContent = 'Aguarde…';
+  try {
+    const path = '/api/' + authRole + '/' + authMode;
+    const j = await api(path, 'POST', { name, email, password, companyCode: code });
+    state = { token: j.token, role: authRole, profile: j.company || j.employee };
+    localStorage.setItem('escala5x2', JSON.stringify(state));
+    enterApp();
+  } catch(e){
+    $('authErr').textContent = e.message; $('authErr').style.display = 'block';
+  } finally {
+    $('btnAuth').disabled = false;
+    $('btnAuth').textContent = authMode === 'login' ? 'Entrar' : 'Criar minha conta';
+  }
+}
+function enterApp(){
+  if (!state) return show('viewHome');
+  if (state.role === 'company'){
+    $('companyCode').textContent = state.profile.code;
+    show('viewCompany');
+    loadTeam(); loadSent();
+    $('inStart').value = nextMonday();
+  } else {
+    $('empHello').textContent = 'Olá, ' + state.profile.name.split(' ')[0] + '!';
+    $('empCompany').textContent = 'Sua escala na ' + (state.profile.companyName || 'empresa') + ', com suas folgas e horas calculadas.';
+    show('viewEmployee');
+    loadMySchedules();
+  }
+}
+function nextMonday(){
+  const d = new Date(); const add = (8 - d.getDay()) % 7 || 7;
+  d.setDate(d.getDate() + add);
+  return d.toISOString().slice(0,10);
+}
+
+/* ---------- empresa ---------- */
+async function loadTeam(){
+  try {
+    const j = await api('/api/company/employees');
+    lastEmployees = j.employees;
+    $('teamSub').textContent = j.employees.length
+      ? j.employees.length + ' funcionário(s) cadastrado(s).'
+      : 'Nenhum funcionário ainda. Passe o código da empresa para a equipe se cadastrar.';
+    $('teamList').innerHTML = j.employees.map(e =>
+      `<div class="emp-row"><div class="avatar">${initials(e.name)}</div><div><b>${e.name}</b><span>${e.email}</span></div></div>`
+    ).join('');
+  } catch(e){ if (String(e.message).includes('login')) logout(); }
+}
+function setPeriod(p){
+  period = p;
+  document.querySelectorAll('#segPeriod button').forEach(b => b.classList.toggle('on', b.dataset.p === p));
+}
+async function generate(){
+  $('genErr').style.display = 'none';
+  $('btnGen').disabled = true; $('btnGen').textContent = 'IA montando a escala…';
+  try {
+    const j = await api('/api/company/generate', 'POST', {
+      period, startDate: $('inStart').value, order: $('inOrder').value.trim()
+    });
+    lastSchedule = j.schedule; lastEmployees = j.employees;
+    renderSchedule(j.schedule, j.employees, true);
+    $('scheduleResult').scrollIntoView({ behavior:'smooth' });
+  } catch(e){
+    $('genErr').textContent = e.message; $('genErr').style.display = 'block';
+  } finally {
+    $('btnGen').disabled = false; $('btnGen').textContent = '✨ Gerar escala com IA';
+  }
+}
+function renderSchedule(s, employees, canSend){
+  const dates = [];
+  const start = new Date(s.startDate + 'T12:00:00');
+  for (let i = 0; i < s.days; i++){ const d = new Date(start); d.setDate(start.getDate() + i); dates.push(d.toISOString().slice(0,10)); }
+  const head = '<th class="name">Funcionário</th>' + dates.map(iso =>
+    `<th>${DOW[dowOf(iso)]}<br>${fmtDate(iso)}</th>`).join('') + '<th>Horas</th><th>Folgas</th>';
+  const rows = employees.map(e => {
+    const days = s.assignments[e.id] || [];
+    const cells = days.map(day => day.shift
+      ? `<td class="work ${dowOf(day.date)===0?'sun':''}">${day.shift}<br><span style="font-weight:400">${day.start}–${day.end}</span></td>`
+      : `<td class="off ${dowOf(day.date)===0?'sun':''}">Folga</td>`).join('');
+    const st = s.stats[e.id] || {};
+    return `<tr><td class="empname">${e.name}</td>${cells}<td><b>${st.hours}h</b></td><td>${st.daysOff}</td></tr>`;
+  }).join('');
+  const totalHours = employees.reduce((a,e) => a + (s.stats[e.id]?.hours || 0), 0);
+  $('scheduleResult').innerHTML = `
+    <div class="card">
+      <h3 class="sec">Escala ${s.period} · a partir de ${fmtDate(s.startDate)}</h3>
+      <p class="sub">Confira e envie para a equipe confirmar no app.</p>
+      ${s.aiNotes ? `<div class="ai-note"><b>IA:</b> ${s.aiNotes}</div>` : ''}
+      <div class="grid-scroll"><table class="grid"><tr>${head}</tr>${rows}</table></div>
+      <div class="stats">
+        <div class="stat"><b>${employees.length}</b><span>Funcionários</span></div>
+        <div class="stat"><b>${totalHours}h</b><span>Horas no período</span></div>
+        <div class="stat"><b>42h</b><span>Máx. por semana</span></div>
+        <div class="stat"><b>2</b><span>Folgas / semana</span></div>
+      </div>
+      ${canSend ? `<button class="btn btn-green mt" onclick="sendSchedule('${s.id}')">Enviar para a equipe confirmar</button>
+      <div class="ok" id="sendOk">Escala enviada! A equipe já pode ver e confirmar no app.</div>` : ''}
+    </div>`;
+}
+async function sendSchedule(id){
+  try {
+    await api('/api/company/send', 'POST', { scheduleId: id });
+    $('sendOk').style.display = 'block';
+    loadSent();
+  } catch(e){ alert(e.message); }
+}
+async function loadSent(){
+  try {
+    const j = await api('/api/company/schedules');
+    const sent = j.schedules.filter(s => s.status === 'sent');
+    if (!sent.length){ $('sentList').innerHTML = '<p class="sub" style="margin:0">Nenhuma escala enviada ainda.</p>'; return; }
+    $('sentList').innerHTML = sent.map(s => {
+      const conf = Object.keys(s.confirmations || {}).length;
+      const total = j.employees.length;
+      const rows = j.employees.map(e => {
+        const c = (s.confirmations || {})[e.id];
+        return `<div class="emp-row"><div class="avatar">${initials(e.name)}</div>
+          <div><b>${e.name}</b><span>${c ? 'Confirmou em ' + new Date(c.at).toLocaleString('pt-BR') : 'Ainda não confirmou'}</span></div>
+          <span class="pill ${c ? 'done' : 'wait'}">${c ? '✓ Confirmado' : 'Aguardando'}</span></div>`;
+      }).join('');
+      return `<div style="margin-bottom:18px"><b>Escala ${s.period} · ${fmtDate(s.startDate)}</b>
+        <span class="pill ${conf === total ? 'done' : 'wait'}" style="margin-left:8px">${conf}/${total} confirmaram</span>${rows}</div>`;
+    }).join('');
+  } catch(e){}
+}
+
+/* ---------- funcionário ---------- */
+async function loadMySchedules(){
+  try {
+    const j = await api('/api/employee/schedules');
+    if (!j.schedules.length){
+      $('empSchedules').innerHTML = '<div class="card"><h3 class="sec">Nenhuma escala ainda</h3><p class="sub" style="margin:0">Quando sua empresa enviar a escala, ela aparece aqui para você confirmar.</p></div>';
+      return;
+    }
+    $('empSchedules').innerHTML = j.schedules.map(s => {
+      const days = s.myDays.map(day => `
+        <div class="day ${day.shift ? 'work' : 'off'}">
+          <div class="dow">${DOW[dowOf(day.date)]}</div>
+          <div class="num">${day.date.slice(8,10)}</div>
+          <div class="what">${day.shift || 'Folga'}</div>
+          <div class="hrs">${day.shift ? day.start + '–' + day.end : 'descanso'}</div>
+        </div>`).join('');
+      const st = s.myStats || {};
+      return `<div class="card">
+        <h3 class="sec">Escala ${s.period} · a partir de ${fmtDate(s.startDate)}</h3>
+        <p class="sub">${s.confirmedAt ? 'Você confirmou em ' + new Date(s.confirmedAt).toLocaleString('pt-BR') + '.' : 'Confira seus dias e confirme o recebimento.'}</p>
+        <div class="day-list">${days}</div>
+        <div class="stats">
+          <div class="stat"><b>${st.hours}h</b><span>Suas horas</span></div>
+          <div class="stat"><b>${st.daysWorked}</b><span>Dias de trabalho</span></div>
+          <div class="stat"><b>${st.daysOff}</b><span>Folgas</span></div>
+          <div class="stat"><b>${st.sundaysWorked}</b><span>Domingos</span></div>
+        </div>
+        ${s.confirmedAt
+          ? '<button class="btn btn-outline mt" disabled>✓ Escala confirmada</button>'
+          : `<button class="btn btn-green mt" onclick="confirmSchedule('${s.id}')">Confirmar que recebi minha escala</button>`}
+      </div>`;
+    }).join('');
+  } catch(e){ if (String(e.message).includes('login')) logout(); }
+}
+async function confirmSchedule(id){
+  try { await api('/api/employee/confirm', 'POST', { scheduleId: id }); loadMySchedules(); }
+  catch(e){ alert(e.message); }
+}
+
+enterApp();
+</script>
+</body>
+</html>
