@@ -45,6 +45,24 @@ function notify(role, userId, title, body) {
 function brandOf(company) {
   return { name: company.name, color: company.color || '#1d6fd1', logo: company.logo || null };
 }
+// ---------- plano: teste grátis 14 dias, depois R$ 7,90/funcionário/mês ----------
+const PRICE_PER_EMPLOYEE = 7.90;
+const TRIAL_DAYS = 14;
+const MP_TOKEN = process.env.MP_ACCESS_TOKEN || '';
+function planOf(company) {
+  const teamSize = db.employees.filter((e) => e.companyId === company.id).length;
+  const now = Date.now();
+  const trialEnds = new Date(company.createdAt).getTime() + TRIAL_DAYS * 864e5;
+  const paidUntil = company.paidUntil ? new Date(company.paidUntil).getTime() : 0;
+  const status = paidUntil > now ? 'active' : (trialEnds > now ? 'trial' : 'expired');
+  return {
+    status, trialEndsAt: new Date(trialEnds).toISOString(),
+    paidUntil: company.paidUntil || null,
+    teamSize, pricePerEmployee: PRICE_PER_EMPLOYEE,
+    monthlyTotal: Math.round(Math.max(teamSize, 1) * PRICE_PER_EMPLOYEE * 100) / 100,
+    paymentsReady: !!MP_TOKEN,
+  };
+}
 
 // ---------- motor de escala (regras EC 141/2026) ----------
 // Gera escala respeitando: 2 folgas/semana, máx. 42h/semana (8h24/dia em 5 dias),
@@ -198,14 +216,14 @@ const server = http.createServer(async (req, res) => {
     const company = { id: id(), name: esc(name), email: email.toLowerCase(), pass: hash(password), code: Math.random().toString(36).slice(2, 8).toUpperCase(), color: '#1d6fd1', logo: null, createdAt: new Date().toISOString() };
     db.companies.push(company); save();
     const t = token(); sessions.set(t, { role: 'company', id: company.id });
-    return send(res, 200, { token: t, company: { id: company.id, name: company.name, email: company.email, code: company.code, color: company.color, logo: company.logo } });
+    return send(res, 200, { token: t, company: { id: company.id, name: company.name, email: company.email, code: company.code, color: company.color, logo: company.logo, plan: planOf(company) } });
   }
   // login empresa
   if (p === '/api/company/login' && req.method === 'POST') {
     const c = db.companies.find((x) => x.email === String(body.email || '').toLowerCase() && x.pass === hash(body.password || ''));
     if (!c) return send(res, 401, { error: 'E-mail ou senha incorretos.' });
     const t = token(); sessions.set(t, { role: 'company', id: c.id });
-    return send(res, 200, { token: t, company: { id: c.id, name: c.name, email: c.email, code: c.code, color: c.color || '#1d6fd1', logo: c.logo || null } });
+    return send(res, 200, { token: t, company: { id: c.id, name: c.name, email: c.email, code: c.code, color: c.color || '#1d6fd1', logo: c.logo || null, plan: planOf(c) } });
   }
   // cadastro funcionário (com código da empresa)
   if (p === '/api/employee/register' && req.method === 'POST') {
@@ -262,6 +280,63 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, { ok: true });
   }
 
+  // plano e pagamento (Mercado Pago: Pix e cartão)
+  if (p === '/api/company/plan' && req.method === 'GET') {
+    if (!me || me.role !== 'company') return send(res, 401, { error: 'Faça login como empresa.' });
+    const c = db.companies.find((x) => x.id === me.id);
+    return send(res, 200, { plan: planOf(c) });
+  }
+  if (p === '/api/company/checkout' && req.method === 'POST') {
+    if (!me || me.role !== 'company') return send(res, 401, { error: 'Faça login como empresa.' });
+    const c = db.companies.find((x) => x.id === me.id);
+    const plan = planOf(c);
+    if (!MP_TOKEN) return send(res, 400, { error: 'Pagamento ainda não ligado. Falta cadastrar a chave do Mercado Pago no servidor.' });
+    try {
+      const origin = 'https://' + (req.headers.host || 'escala-5x2-d0bm.onrender.com');
+      const r = await fetch('https://api.mercadopago.com/checkout/preferences', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + MP_TOKEN },
+        body: JSON.stringify({
+          items: [{
+            title: 'Escala 5x2 — assinatura mensal (' + Math.max(plan.teamSize, 1) + ' funcionário(s))',
+            quantity: 1, unit_price: plan.monthlyTotal, currency_id: 'BRL',
+          }],
+          payer: { email: c.email },
+          external_reference: c.id,
+          back_urls: { success: origin + '/?pagamento=ok', failure: origin + '/?pagamento=falha', pending: origin + '/?pagamento=pendente' },
+          auto_return: 'approved',
+          notification_url: origin + '/api/mp/webhook',
+        }),
+      });
+      const j = await r.json();
+      if (!j.init_point) return send(res, 400, { error: 'Mercado Pago recusou a cobrança. Confira a chave cadastrada.' });
+      return send(res, 200, { url: j.init_point, total: plan.monthlyTotal });
+    } catch (e) { return send(res, 500, { error: 'Erro ao falar com o Mercado Pago. Tente de novo.' }); }
+  }
+  if (p === '/api/mp/webhook' && req.method === 'POST') {
+    // confirmação automática do Mercado Pago
+    try {
+      const paymentId = body?.data?.id || url.searchParams.get('data.id');
+      if (paymentId && MP_TOKEN) {
+        const r = await fetch('https://api.mercadopago.com/v1/payments/' + paymentId, {
+          headers: { Authorization: 'Bearer ' + MP_TOKEN },
+        });
+        const pay = await r.json();
+        if (pay.status === 'approved' && pay.external_reference) {
+          const c = db.companies.find((x) => x.id === pay.external_reference);
+          if (c && c.lastPaymentId !== String(paymentId)) {
+            c.lastPaymentId = String(paymentId);
+            const base = Math.max(Date.now(), c.paidUntil ? new Date(c.paidUntil).getTime() : 0);
+            c.paidUntil = new Date(base + 30 * 864e5).toISOString();
+            notify('company', c.id, 'Pagamento confirmado ✅', 'Sua assinatura do Escala 5x2 está ativa por mais 30 dias. Obrigado!');
+            save();
+          }
+        }
+      }
+    } catch (e) {}
+    return send(res, 200, { ok: true });
+  }
+
   // ---- área da empresa ----
   if (p === '/api/company/employees' && req.method === 'GET') {
     if (!me || me.role !== 'company') return send(res, 401, { error: 'Faça login como empresa.' });
@@ -269,6 +344,10 @@ const server = http.createServer(async (req, res) => {
   }
   if (p === '/api/company/generate' && req.method === 'POST') {
     if (!me || me.role !== 'company') return send(res, 401, { error: 'Faça login como empresa.' });
+    const company = db.companies.find((c) => c.id === me.id);
+    if (planOf(company).status === 'expired') {
+      return send(res, 402, { error: 'Seu teste grátis acabou. Assine para continuar gerando escalas com a IA.', planExpired: true });
+    }
     const employees = db.employees.filter((e) => e.companyId === me.id);
     if (!employees.length) return send(res, 400, { error: 'Nenhum funcionário cadastrado ainda. Compartilhe o código da empresa para a equipe se cadastrar.' });
     const period = body.period || 'semanal';
