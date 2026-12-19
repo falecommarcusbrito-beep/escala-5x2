@@ -111,6 +111,50 @@
   .qr-wrap img{width:190px;height:190px;border-radius:14px;border:1px solid var(--border)}
   .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(80px);background:var(--navy);color:#fff;padding:14px 20px;border-radius:14px;font-size:14.5px;font-weight:600;box-shadow:0 14px 40px rgba(0,0,0,.3);z-index:60;transition:.3s;max-width:calc(100vw - 32px);text-align:center}
   .toast.on{transform:translateX(-50%) translateY(0)}
+
+  /* ===== tema tecnologia: preto e cinza ===== */
+  :root{
+    --navy:#0a0a0c; --navy2:#17171c; --blue:#e8e8ec; --blue2:#ffffff;
+    --bg:#050506; --card:#141418; --text:#f2f2f5; --muted:#9a9aa5;
+    --green:#2ee6a8; --green-bg:rgba(46,230,168,.12);
+    --amber:#ffb224; --amber-bg:rgba(255,178,36,.12);
+    --red:#ff6b6b; --border:rgba(255,255,255,.09);
+    --shadow:0 18px 50px rgba(0,0,0,.55);
+  }
+  body{background:radial-gradient(900px 500px at 80% -10%,#1d1d24 0%,#050506 55%) fixed,#050506}
+  .topbar{background:rgba(10,10,12,.82);backdrop-filter:blur(16px);border-bottom:1px solid var(--border)}
+  .logo{background:linear-gradient(145deg,#2b2b33,#101014);border:1px solid rgba(255,255,255,.16);color:#fff;box-shadow:0 0 24px rgba(255,255,255,.08)}
+  .card{background:linear-gradient(160deg,rgba(255,255,255,.045),rgba(255,255,255,.015));backdrop-filter:blur(10px)}
+  .hero h2{letter-spacing:-.5px}
+  .badge{background:rgba(46,230,168,.12);color:var(--green);border:1px solid rgba(46,230,168,.35)}
+  .role-card{background:rgba(255,255,255,.03)}
+  .role-card:hover{border-color:rgba(255,255,255,.35)}
+  .btn-primary{background:#f2f2f5;color:#0a0a0c}
+  .btn-primary:hover{background:#ffffff}
+  .btn-green{background:var(--green);color:#04241a}
+  .btn-outline{background:transparent;color:var(--text)}
+  input,select,textarea{background:rgba(255,255,255,.04);color:var(--text)}
+  input:focus,select:focus,textarea:focus{border-color:rgba(255,255,255,.45);box-shadow:0 0 0 3px rgba(255,255,255,.08)}
+  .tabs{background:rgba(255,255,255,.06)}
+  .tabs button.on{background:#26262e;color:#fff}
+  .seg button{background:rgba(255,255,255,.03)}
+  .seg button.on{border-color:rgba(255,255,255,.5);color:#fff;background:rgba(255,255,255,.09)}
+  .code-box{background:linear-gradient(150deg,#1c1c22,#0c0c0f);border:1px solid rgba(255,255,255,.12)}
+  .avatar{background:linear-gradient(145deg,#33333d,#17171c);border:1px solid rgba(255,255,255,.14)}
+  td.work{background:rgba(255,255,255,.07);color:#e8e8ec}
+  td.off{background:var(--green-bg);color:var(--green)}
+  td.sun{outline-color:rgba(255,178,36,.7)}
+  .day.work{background:rgba(255,255,255,.06)}
+  .day.off{background:var(--green-bg)}
+  .stat{background:rgba(255,255,255,.04);border:1px solid var(--border)}
+  .ai-note{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.14)}
+  .ai-note b{color:#fff}
+  .brand-preview{background:rgba(255,255,255,.04)}
+  .notif-panel{background:#141418}
+  .notif.unread{background:rgba(255,255,255,.05)}
+  .toast{background:#26262e;border:1px solid rgba(255,255,255,.16)}
+  .err{background:rgba(255,107,107,.12)}
+  ::selection{background:rgba(255,255,255,.25)}
 </style>
 </head>
 <body>
