@@ -13,7 +13,7 @@ const GEMINI_KEY = process.env.GEMINI_API_KEY || '';
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite';
 
 // ---------- banco simples ----------
-let db = { companies: [], employees: [], schedules: [] };
+let db = { companies: [], employees: [], schedules: [], notifications: [] };
 try { db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); } catch (e) {}
 function save() { fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2)); }
 const id = () => crypto.randomUUID();
@@ -30,7 +30,7 @@ function send(res, code, obj) {
 function readBody(req) {
   return new Promise((resolve) => {
     let d = '';
-    req.on('data', (c) => { d += c; if (d.length > 1e6) req.destroy(); });
+    req.on('data', (c) => { d += c; if (d.length > 2e6) req.destroy(); });
     req.on('end', () => { try { resolve(JSON.parse(d || '{}')); } catch (e) { resolve({}); } });
   });
 }
@@ -39,6 +39,12 @@ function auth(req) {
   return sessions.get(t) || null;
 }
 const esc = (s) => String(s || '').replace(/[<>&"]/g, '');
+function notify(role, userId, title, body) {
+  db.notifications.push({ id: id(), role, userId, title, body, read: false, at: new Date().toISOString() });
+}
+function brandOf(company) {
+  return { name: company.name, color: company.color || '#1d6fd1', logo: company.logo || null };
+}
 
 // ---------- motor de escala (regras EC 141/2026) ----------
 // Gera escala respeitando: 2 folgas/semana, máx. 42h/semana (8h24/dia em 5 dias),
@@ -189,17 +195,17 @@ const server = http.createServer(async (req, res) => {
     const { name, email, password } = body;
     if (!name || !email || !password || password.length < 6) return send(res, 400, { error: 'Preencha nome, e-mail e senha (mín. 6 caracteres).' });
     if (db.companies.find((c) => c.email === email.toLowerCase())) return send(res, 400, { error: 'E-mail já cadastrado.' });
-    const company = { id: id(), name: esc(name), email: email.toLowerCase(), pass: hash(password), code: Math.random().toString(36).slice(2, 8).toUpperCase(), createdAt: new Date().toISOString() };
+    const company = { id: id(), name: esc(name), email: email.toLowerCase(), pass: hash(password), code: Math.random().toString(36).slice(2, 8).toUpperCase(), color: '#1d6fd1', logo: null, createdAt: new Date().toISOString() };
     db.companies.push(company); save();
     const t = token(); sessions.set(t, { role: 'company', id: company.id });
-    return send(res, 200, { token: t, company: { id: company.id, name: company.name, email: company.email, code: company.code } });
+    return send(res, 200, { token: t, company: { id: company.id, name: company.name, email: company.email, code: company.code, color: company.color, logo: company.logo } });
   }
   // login empresa
   if (p === '/api/company/login' && req.method === 'POST') {
     const c = db.companies.find((x) => x.email === String(body.email || '').toLowerCase() && x.pass === hash(body.password || ''));
     if (!c) return send(res, 401, { error: 'E-mail ou senha incorretos.' });
     const t = token(); sessions.set(t, { role: 'company', id: c.id });
-    return send(res, 200, { token: t, company: { id: c.id, name: c.name, email: c.email, code: c.code } });
+    return send(res, 200, { token: t, company: { id: c.id, name: c.name, email: c.email, code: c.code, color: c.color || '#1d6fd1', logo: c.logo || null } });
   }
   // cadastro funcionário (com código da empresa)
   if (p === '/api/employee/register' && req.method === 'POST') {
@@ -209,9 +215,11 @@ const server = http.createServer(async (req, res) => {
     if (!name || !email || !password || password.length < 6) return send(res, 400, { error: 'Preencha nome, e-mail e senha (mín. 6 caracteres).' });
     if (db.employees.find((e) => e.email === email.toLowerCase())) return send(res, 400, { error: 'E-mail já cadastrado.' });
     const emp = { id: id(), companyId: company.id, name: esc(name), email: email.toLowerCase(), pass: hash(password), createdAt: new Date().toISOString() };
-    db.employees.push(emp); save();
+    db.employees.push(emp);
+    notify('company', company.id, 'Novo funcionário na equipe', emp.name + ' entrou pelo convite e já pode receber escala.');
+    save();
     const t = token(); sessions.set(t, { role: 'employee', id: emp.id });
-    return send(res, 200, { token: t, employee: { id: emp.id, name: emp.name, email: emp.email, companyName: company.name } });
+    return send(res, 200, { token: t, employee: { id: emp.id, name: emp.name, email: emp.email, companyName: company.name, brand: brandOf(company) } });
   }
   // login funcionário
   if (p === '/api/employee/login' && req.method === 'POST') {
@@ -219,7 +227,39 @@ const server = http.createServer(async (req, res) => {
     if (!e) return send(res, 401, { error: 'E-mail ou senha incorretos.' });
     const company = db.companies.find((c) => c.id === e.companyId);
     const t = token(); sessions.set(t, { role: 'employee', id: e.id });
-    return send(res, 200, { token: t, employee: { id: e.id, name: e.name, email: e.email, companyName: company ? company.name : '' } });
+    return send(res, 200, { token: t, employee: { id: e.id, name: e.name, email: e.email, companyName: company ? company.name : '', brand: company ? brandOf(company) : null } });
+  }
+
+  // convite: dados públicos da empresa pelo código (para a tela de entrada do funcionário)
+  if (p.startsWith('/api/invite/') && req.method === 'GET') {
+    const code = decodeURIComponent(p.slice('/api/invite/'.length)).toUpperCase().trim();
+    const company = db.companies.find((c) => c.code === code);
+    if (!company) return send(res, 404, { error: 'Convite não encontrado. Confira o link com sua empresa.' });
+    return send(res, 200, { brand: brandOf(company) });
+  }
+  // marca da empresa (logo e cor)
+  if (p === '/api/company/brand' && req.method === 'POST') {
+    if (!me || me.role !== 'company') return send(res, 401, { error: 'Faça login como empresa.' });
+    const c = db.companies.find((x) => x.id === me.id);
+    if (body.color && /^#[0-9a-fA-F]{6}$/.test(body.color)) c.color = body.color;
+    if (body.logo !== undefined) {
+      if (body.logo && String(body.logo).length > 400000) return send(res, 400, { error: 'Logo muito grande. Use uma imagem menor.' });
+      c.logo = body.logo || null;
+    }
+    save();
+    return send(res, 200, { brand: brandOf(c) });
+  }
+  // notificações
+  if (p === '/api/notifications' && req.method === 'GET') {
+    if (!me) return send(res, 401, { error: 'Faça login.' });
+    const list = db.notifications.filter((n) => n.role === me.role && n.userId === me.id).slice(-30).reverse();
+    return send(res, 200, { notifications: list, unread: list.filter((n) => !n.read).length });
+  }
+  if (p === '/api/notifications/read' && req.method === 'POST') {
+    if (!me) return send(res, 401, { error: 'Faça login.' });
+    db.notifications.forEach((n) => { if (n.role === me.role && n.userId === me.id) n.read = true; });
+    save();
+    return send(res, 200, { ok: true });
   }
 
   // ---- área da empresa ----
@@ -263,7 +303,13 @@ const server = http.createServer(async (req, res) => {
     if (!me || me.role !== 'company') return send(res, 401, { error: 'Faça login como empresa.' });
     const s = db.schedules.find((x) => x.id === body.scheduleId && x.companyId === me.id);
     if (!s) return send(res, 404, { error: 'Escala não encontrada.' });
-    s.status = 'sent'; s.sentAt = new Date().toISOString(); save();
+    s.status = 'sent'; s.sentAt = new Date().toISOString();
+    const company = db.companies.find((c) => c.id === me.id);
+    db.employees.filter((e) => e.companyId === me.id && s.assignments[e.id]).forEach((e) => {
+      notify('employee', e.id, 'Sua escala chegou 📅',
+        (company ? company.name : 'Sua empresa') + ' enviou sua escala ' + s.period + '. Toque para ver suas folgas e confirmar.');
+    });
+    save();
     return send(res, 200, { ok: true });
   }
   if (p === '/api/company/schedules' && req.method === 'GET') {
@@ -291,7 +337,14 @@ const server = http.createServer(async (req, res) => {
     if (!me || me.role !== 'employee') return send(res, 401, { error: 'Faça login como funcionário.' });
     const s = db.schedules.find((x) => x.id === body.scheduleId && x.status === 'sent');
     if (!s || !s.assignments[me.id]) return send(res, 404, { error: 'Escala não encontrada.' });
-    s.confirmations[me.id] = { at: new Date().toISOString() }; save();
+    s.confirmations[me.id] = { at: new Date().toISOString() };
+    const emp = db.employees.find((e) => e.id === me.id);
+    const total = db.employees.filter((e) => e.companyId === s.companyId && s.assignments[e.id]).length;
+    const conf = Object.keys(s.confirmations).length;
+    notify('company', s.companyId,
+      conf >= total ? 'Equipe toda confirmou ✅' : 'Escala confirmada',
+      (emp ? emp.name : 'Um funcionário') + ' confirmou a escala ' + s.period + ' (' + conf + '/' + total + ').');
+    save();
     return send(res, 200, { ok: true, confirmedAt: s.confirmations[me.id].at });
   }
 
