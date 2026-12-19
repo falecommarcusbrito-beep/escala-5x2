@@ -49,6 +49,8 @@ function brandOf(company) {
 const PRICE_PER_EMPLOYEE = 7.90;
 const TRIAL_DAYS = 14;
 const MP_TOKEN = process.env.MP_ACCESS_TOKEN || '';
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || '').toLowerCase();
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 function planOf(company) {
   const teamSize = db.employees.filter((e) => e.companyId === company.id).length;
   const now = Date.now();
@@ -337,6 +339,58 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, { ok: true });
   }
 
+  // ---- painel do dono (administrador) ----
+  if (p === '/api/admin/login' && req.method === 'POST') {
+    if (!ADMIN_EMAIL || !ADMIN_PASSWORD) return send(res, 400, { error: 'Painel do dono ainda não ativado no servidor.' });
+    if (String(body.email || '').toLowerCase() !== ADMIN_EMAIL || body.password !== ADMIN_PASSWORD) {
+      return send(res, 401, { error: 'E-mail ou senha incorretos.' });
+    }
+    const t = token(); sessions.set(t, { role: 'admin', id: 'admin' });
+    return send(res, 200, { token: t, admin: { email: ADMIN_EMAIL } });
+  }
+  if (p === '/api/admin/overview' && req.method === 'GET') {
+    if (!me || me.role !== 'admin') return send(res, 401, { error: 'Acesso só do dono.' });
+    const companies = db.companies.map((c) => {
+      const plan = planOf(c);
+      return {
+        id: c.id, name: c.name, email: c.email, code: c.code,
+        createdAt: c.createdAt, blocked: !!c.blocked,
+        teamSize: plan.teamSize, status: plan.status,
+        trialEndsAt: plan.trialEndsAt, paidUntil: plan.paidUntil,
+        monthlyTotal: plan.monthlyTotal,
+        schedules: db.schedules.filter((s) => s.companyId === c.id).length,
+      };
+    }).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    const active = companies.filter((c) => c.status === 'active');
+    return send(res, 200, {
+      totals: {
+        companies: companies.length,
+        employees: db.employees.length,
+        trial: companies.filter((c) => c.status === 'trial').length,
+        active: active.length,
+        expired: companies.filter((c) => c.status === 'expired').length,
+        monthlyRevenue: Math.round(active.reduce((a, c) => a + c.monthlyTotal, 0) * 100) / 100,
+        schedules: db.schedules.length,
+      },
+      ai: !!GEMINI_KEY, paymentsReady: !!MP_TOKEN,
+      companies,
+    });
+  }
+  if (p === '/api/admin/company' && req.method === 'POST') {
+    if (!me || me.role !== 'admin') return send(res, 401, { error: 'Acesso só do dono.' });
+    const c = db.companies.find((x) => x.id === body.companyId);
+    if (!c) return send(res, 404, { error: 'Empresa não encontrada.' });
+    if (body.action === 'block') c.blocked = true;
+    if (body.action === 'unblock') c.blocked = false;
+    if (body.action === 'grant30') {
+      const base = Math.max(Date.now(), c.paidUntil ? new Date(c.paidUntil).getTime() : 0);
+      c.paidUntil = new Date(base + 30 * 864e5).toISOString();
+      notify('company', c.id, 'Assinatura liberada ✅', 'O Escala 5x2 liberou 30 dias para sua empresa. Bom uso!');
+    }
+    save();
+    return send(res, 200, { ok: true });
+  }
+
   // ---- área da empresa ----
   if (p === '/api/company/employees' && req.method === 'GET') {
     if (!me || me.role !== 'company') return send(res, 401, { error: 'Faça login como empresa.' });
@@ -345,6 +399,7 @@ const server = http.createServer(async (req, res) => {
   if (p === '/api/company/generate' && req.method === 'POST') {
     if (!me || me.role !== 'company') return send(res, 401, { error: 'Faça login como empresa.' });
     const company = db.companies.find((c) => c.id === me.id);
+    if (company.blocked) return send(res, 403, { error: 'Conta bloqueada pelo administrador. Fale com o suporte do Escala 5x2.' });
     if (planOf(company).status === 'expired') {
       return send(res, 402, { error: 'Seu teste grátis acabou. Assine para continuar gerando escalas com a IA.', planExpired: true });
     }
