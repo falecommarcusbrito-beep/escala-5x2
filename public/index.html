@@ -91,15 +91,38 @@
   .hidden{display:none!important}
   .foot{text-align:center;color:var(--muted);font-size:12.5px;padding:8px 16px 30px;line-height:1.6}
   .mt{margin-top:16px}
+  .bell{position:relative;background:rgba(255,255,255,.14);border:0;color:#fff;width:40px;height:40px;border-radius:11px;font-size:18px;cursor:pointer}
+  .bell .dot{position:absolute;top:-5px;right:-5px;background:#e5484d;color:#fff;font-size:11px;font-weight:800;min-width:19px;height:19px;border-radius:99px;display:flex;align-items:center;justify-content:center;padding:0 5px}
+  .notif-panel{position:fixed;top:66px;right:12px;width:min(360px,calc(100vw - 24px));background:#fff;border:1px solid var(--border);border-radius:16px;box-shadow:0 18px 50px rgba(11,37,69,.25);z-index:50;max-height:70dvh;overflow:auto}
+  .notif-panel h4{padding:15px 17px 8px;font-size:15px}
+  .notif{padding:11px 17px;border-top:1px solid var(--border)}
+  .notif.unread{background:#eef4ff}
+  .notif b{font-size:14px;display:block}
+  .notif p{color:var(--muted);font-size:13px;line-height:1.45;margin-top:2px}
+  .notif time{color:var(--muted);font-size:11.5px}
+  .brand-preview{display:flex;align-items:center;gap:13px;background:var(--bg);border-radius:13px;padding:14px;margin-top:12px}
+  .brand-preview img{width:52px;height:52px;border-radius:12px;object-fit:cover;background:#fff}
+  .brand-preview .ph{width:52px;height:52px;border-radius:12px;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px}
+  input[type=color]{height:52px;padding:6px;cursor:pointer}
+  .invite-link{display:flex;gap:8px;margin-top:12px}
+  .invite-link input{flex:1;font-size:13.5px}
+  .invite-link button{flex:none;width:auto;padding:0 18px}
+  .qr-wrap{text-align:center;margin-top:14px}
+  .qr-wrap img{width:190px;height:190px;border-radius:14px;border:1px solid var(--border)}
+  .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(80px);background:var(--navy);color:#fff;padding:14px 20px;border-radius:14px;font-size:14.5px;font-weight:600;box-shadow:0 14px 40px rgba(0,0,0,.3);z-index:60;transition:.3s;max-width:calc(100vw - 32px);text-align:center}
+  .toast.on{transform:translateX(-50%) translateY(0)}
 </style>
 </head>
 <body>
-<header class="topbar">
-  <div class="logo">5x2</div>
-  <div><h1>Escala 5x2</h1><small>Escalas inteligentes, dentro da lei</small></div>
+<header class="topbar" id="topbar">
+  <div class="logo" id="topLogo">5x2</div>
+  <div><h1 id="topTitle">Escala 5x2</h1><small id="topSub">Escalas inteligentes, dentro da lei</small></div>
   <div class="spacer"></div>
+  <button class="bell hidden" id="btnBell" onclick="toggleNotifs()" aria-label="Notificações">🔔<span class="dot hidden" id="bellDot">0</span></button>
   <button class="btn btn-ghost hidden" id="btnLogout" onclick="logout()">Sair</button>
 </header>
+<div class="notif-panel hidden" id="notifPanel"></div>
+<div class="toast" id="toast"></div>
 
 <main class="wrap">
   <!-- INÍCIO -->
@@ -152,10 +175,30 @@
   <section id="viewCompany" class="hidden">
     <div class="card">
       <div class="code-box">
-        <small>Código da sua empresa</small>
+        <small>Convide sua equipe</small>
         <div class="code" id="companyCode">------</div>
-        <p>Passe este código para sua equipe. Cada funcionário cria a conta dele com esse código e entra automaticamente na sua empresa.</p>
+        <p>Envie o link ou mostre o QR code. O funcionário baixa o app, cria a conta dele e já entra vinculado à sua empresa, com a sua marca.</p>
+        <div class="invite-link">
+          <input id="inviteLink" readonly>
+          <button class="btn btn-primary" onclick="copyInvite()">Copiar</button>
+        </div>
+        <div class="qr-wrap"><img id="inviteQr" alt="QR code do convite"></div>
       </div>
+    </div>
+
+    <div class="card">
+      <h3 class="sec">Marca da sua empresa</h3>
+      <p class="sub">Sua logo e sua cor aparecem no app do funcionário. Para ele, é o sistema da sua empresa.</p>
+      <label>Logo da empresa</label>
+      <input type="file" id="inLogo" accept="image/*" onchange="previewLogo(event)">
+      <label>Cor principal</label>
+      <input type="color" id="inColor" value="#1d6fd1">
+      <div class="brand-preview">
+        <div id="brandPreviewLogo"></div>
+        <div><b id="brandPreviewName">Sua empresa</b><br><span style="color:var(--muted);font-size:13px">É assim que sua equipe vê o app</span></div>
+      </div>
+      <div class="ok" id="brandOk">Marca salva! Sua equipe já vê o app com a sua cara.</div>
+      <button class="btn btn-primary mt" onclick="saveBrand()">Salvar marca</button>
     </div>
 
     <div class="card">
@@ -211,9 +254,33 @@ let lastSchedule = null, lastEmployees = [];
 function show(id){
   ['viewHome','viewAuth','viewCompany','viewEmployee'].forEach(v => $(v).classList.toggle('hidden', v !== id));
   $('btnLogout').classList.toggle('hidden', !state);
+  $('btnBell').classList.toggle('hidden', !state);
   window.scrollTo(0,0);
 }
-function logout(){ state = null; localStorage.removeItem('escala5x2'); show('viewHome'); }
+function toast(msg){
+  const t = $('toast'); t.textContent = msg; t.classList.add('on');
+  setTimeout(() => t.classList.remove('on'), 3200);
+}
+function applyBrand(brand){
+  if (!brand) return;
+  document.documentElement.style.setProperty('--blue', brand.color || '#1d6fd1');
+  $('topTitle').textContent = brand.name;
+  $('topSub').textContent = 'Escala 5x2 · área do funcionário';
+  $('topLogo').innerHTML = brand.logo
+    ? `<img src="${brand.logo}" style="width:100%;height:100%;object-fit:cover;border-radius:11px">`
+    : initials(brand.name);
+  document.title = brand.name + ' — Minha escala';
+}
+function logout(){
+  state = null; localStorage.removeItem('escala5x2');
+  document.documentElement.style.setProperty('--blue', '#1d6fd1');
+  $('topTitle').textContent = 'Escala 5x2';
+  $('topSub').textContent = 'Escalas inteligentes, dentro da lei';
+  $('topLogo').textContent = '5x2';
+  document.title = 'Escala 5x2 — Escalas inteligentes';
+  $('notifPanel').classList.add('hidden');
+  show('viewHome');
+}
 async function api(path, method, body){
   const r = await fetch(path, {
     method: method || 'GET',
@@ -269,21 +336,104 @@ function enterApp(){
   if (!state) return show('viewHome');
   if (state.role === 'company'){
     $('companyCode').textContent = state.profile.code;
+    const link = location.origin + '/?convite=' + state.profile.code;
+    $('inviteLink').value = link;
+    $('inviteQr').src = 'https://api.qrserver.com/v1/create-qr-code/?size=380x380&margin=10&data=' + encodeURIComponent(link);
+    $('inColor').value = state.profile.color || '#1d6fd1';
+    $('brandPreviewName').textContent = state.profile.name;
+    renderBrandPreview(state.profile.logo, state.profile.color, state.profile.name);
     show('viewCompany');
     loadTeam(); loadSent();
     $('inStart').value = nextMonday();
   } else {
+    applyBrand(state.profile.brand);
     $('empHello').textContent = 'Olá, ' + state.profile.name.split(' ')[0] + '!';
     $('empCompany').textContent = 'Sua escala na ' + (state.profile.companyName || 'empresa') + ', com suas folgas e horas calculadas.';
     show('viewEmployee');
     loadMySchedules();
   }
+  loadNotifs();
+  if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
 }
 function nextMonday(){
   const d = new Date(); const add = (8 - d.getDay()) % 7 || 7;
   d.setDate(d.getDate() + add);
   return d.toISOString().slice(0,10);
 }
+
+/* ---------- marca, convite e notificações ---------- */
+let pendingLogo = undefined;
+function renderBrandPreview(logo, color, name){
+  $('brandPreviewLogo').innerHTML = logo
+    ? `<img src="${logo}">`
+    : `<div class="ph" style="background:${color || '#1d6fd1'}">${initials(name || 'E')}</div>`;
+}
+function previewLogo(ev){
+  const file = ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      const size = 256; c.width = size; c.height = size;
+      const ctx = c.getContext('2d');
+      const s = Math.min(img.width, img.height);
+      ctx.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size);
+      pendingLogo = c.toDataURL('image/png');
+      renderBrandPreview(pendingLogo, $('inColor').value, state.profile.name);
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+async function saveBrand(){
+  try {
+    const j = await api('/api/company/brand', 'POST', { color: $('inColor').value, logo: pendingLogo });
+    state.profile.color = j.brand.color; state.profile.logo = j.brand.logo;
+    localStorage.setItem('escala5x2', JSON.stringify(state));
+    renderBrandPreview(j.brand.logo, j.brand.color, j.brand.name);
+    $('brandOk').style.display = 'block';
+    toast('Marca salva ✅');
+  } catch(e){ alert(e.message); }
+}
+async function copyInvite(){
+  try { await navigator.clipboard.writeText($('inviteLink').value); toast('Link do convite copiado! Manda no WhatsApp da equipe.'); }
+  catch(e){ $('inviteLink').select(); document.execCommand('copy'); toast('Link copiado!'); }
+}
+let lastUnread = 0;
+async function loadNotifs(){
+  if (!state) return;
+  try {
+    const j = await api('/api/notifications');
+    const dot = $('bellDot');
+    dot.textContent = j.unread;
+    dot.classList.toggle('hidden', !j.unread);
+    if (j.unread > lastUnread && lastUnread >= 0 && j.notifications[0] && !j.notifications[0].read){
+      const n = j.notifications[0];
+      toast('🔔 ' + n.title);
+      if ('Notification' in window && Notification.permission === 'granted'){
+        try { new Notification(n.title, { body: n.body }); } catch(e){}
+      }
+      if (state.role === 'employee') loadMySchedules();
+      if (state.role === 'company'){ loadSent(); loadTeam(); }
+    }
+    lastUnread = j.unread;
+    $('notifPanel').innerHTML = '<h4>Notificações</h4>' + (j.notifications.length
+      ? j.notifications.map(n => `<div class="notif ${n.read ? '' : 'unread'}"><b>${n.title}</b><p>${n.body}</p><time>${new Date(n.at).toLocaleString('pt-BR')}</time></div>`).join('')
+      : '<div class="notif"><p>Nenhuma notificação ainda.</p></div>');
+  } catch(e){}
+}
+async function toggleNotifs(){
+  const panel = $('notifPanel');
+  const opening = panel.classList.contains('hidden');
+  panel.classList.toggle('hidden');
+  if (opening){
+    await loadNotifs();
+    try { await api('/api/notifications/read', 'POST', {}); lastUnread = 0; $('bellDot').classList.add('hidden'); } catch(e){}
+  }
+}
+setInterval(loadNotifs, 20000);
 
 /* ---------- empresa ---------- */
 async function loadTeam(){
@@ -411,11 +561,25 @@ async function loadMySchedules(){
   } catch(e){ if (String(e.message).includes('login')) logout(); }
 }
 async function confirmSchedule(id){
-  try { await api('/api/employee/confirm', 'POST', { scheduleId: id }); loadMySchedules(); }
+  try { await api('/api/employee/confirm', 'POST', { scheduleId: id }); toast('Escala confirmada ✅'); loadMySchedules(); }
   catch(e){ alert(e.message); }
 }
 
 enterApp();
+// convite: funcionário chega pelo link/QR da empresa
+(async function inviteFlow(){
+  const code = new URLSearchParams(location.search).get('convite');
+  if (!code || state) return;
+  try {
+    const j = await api('/api/invite/' + encodeURIComponent(code));
+    applyBrand(j.brand);
+    showAuth('employee');
+    authTab('register');
+    $('inCode').value = code.toUpperCase();
+    $('authTitle').textContent = 'Bem-vindo à ' + j.brand.name;
+    $('authSub').textContent = 'Crie sua conta para receber sua escala e confirmar pelo app.';
+  } catch(e){ toast(e.message); }
+})();
 </script>
 </body>
 </html>
